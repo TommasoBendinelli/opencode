@@ -1,0 +1,88 @@
+# Fork only: every night, move tbe/stable's patches onto upstream's newest release tag, build the
+# patched macOS app and browser engine, and publish them as an artifact. The Mac downloads, signs and
+# installs it with fork/update-from-ci.sh (launchd, fork/schedule.sh). Nothing is pushed: the
+# rebase happens here each night, so tbe/stable only needs a hand rebase when this one conflicts.
+name: fork-nightly
+
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: fork-nightly
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'TommasoBendinelli/opencode'
+    runs-on: macos-15
+    timeout-minutes: 330
+    steps:
+      # This fork carries upstream's workflows too; only this one should ever run here.
+      - name: Keep upstream workflows off
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow list -R "$GITHUB_REPOSITORY" --all --json id,path,state \
+            --jq '.[] | select(.state == "active" and .path != ".github/workflows/fork-nightly.yml") | .id' |
+            while read -r id; do gh workflow disable -R "$GITHUB_REPOSITORY" "$id" || true; done
+
+      - uses: actions/checkout@v4
+        with:
+          ref: tbe/stable
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Rebase onto upstream's newest release
+        id: rebase
+        run: |
+          git config user.name "opencode-fork-bot"
+          git config user.email "opencode-fork-bot@users.noreply.github.com"
+          git remote add upstream https://github.com/anomalyco/opencode.git
+          tag=$(bash fork/rebase.sh)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          { echo "### OpenCode fork on $tag"; echo; echo '```'; git log --oneline "$tag..HEAD"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cache Cargo, CEF and build output
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.local/share/cef
+            packages/desktop/target
+          key: fork-${{ runner.os }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/apps/browser-engine/Cargo.lock', 'packages/desktop/rust-toolchain.toml') }}
+          restore-keys: fork-${{ runner.os }}-
+
+      - name: Tools
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          command -v cmake >/dev/null || brew install cmake
+          command -v ninja >/dev/null || brew install ninja
+
+      - name: Build
+        env:
+          OPENCODE_RUNE_PROFILE: release-thin
+          OPENCODE_RUNE_KEEP_SYMBOLS: "1"
+          CARGO_INCREMENTAL: "0"
+        run: bash fork/build.sh "$RUNNER_TEMP/out"
+
+      - name: Package
+        run: tar -czf "$RUNNER_TEMP/opencode-fork.tar.gz" -C "$RUNNER_TEMP/out" OpenCode.app engine build.env
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencode-fork
+          path: ${{ runner.temp }}/opencode-fork.tar.gz
+          retention-days: 3
+          compression-level: 0
+
+      - name: Trim the cache
+        if: always()
+        run: rm -rf packages/desktop/target/*/release*/incremental packages/desktop/target/debug || true
