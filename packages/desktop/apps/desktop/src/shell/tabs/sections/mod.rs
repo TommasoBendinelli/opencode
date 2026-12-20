@@ -9,6 +9,8 @@
 mod old_groups;
 mod ops;
 pub mod sessions;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod share;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -518,6 +520,8 @@ pub fn restore(s: &mut App) {
         if let Some((old, _)) = old_tab_groups {
             old_groups::mark_tab_groups(&ns, old);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        share::changed(s, &doc);
     }
     let uids: Vec<String> = s.tabs.iter().map(Tab::uid).collect();
     let strings = |key: &str| -> Vec<String> {
@@ -554,6 +558,8 @@ fn save(s: &App) {
         crate::storage::set_json(GLOBAL, ROW, &state(s).doc.to_json());
         crate::windows::store::save(&s.window, ROW, &serde_json::json!({ "v": 2, "folded": state(s).folded, "groups": state(s).group_order }));
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    share::changed(s, &state(s).doc);
     crate::windows::sync_sections(&s.window.id, &state(s).doc);
 }
 
