@@ -208,6 +208,8 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             s.kernel.slots.get_mut(&crate::mentions::MENTIONS).invalidate_catalog(&active_server, None, crate::servers::runtime::same_peer_key);
             reconnect::back(s);
             crate::plugin_host::bridge::servers::on_stream_up(s, &active_server);
+            #[cfg(not(target_arch = "wasm32"))]
+            crate::tabs::sections::share::connected(s);
             // Terminals that failed under the old connection attach again (`server.connected`).
             crate::terminal::split::note_server_connected(s);
             s.pump_outbox();
@@ -221,11 +223,8 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             crate::settings::on_invalidate(s, crate::settings::SettingsInvalidation::ServerReconnected(&active_server));
             crate::session::meta::flags::reset_server(s);
             #[cfg(not(target_arch = "wasm32"))]
-            {
-                crate::surfaces::browser::rpc::on_sse_connected(s, &active_server);
-                crate::tabs::sections::share::connected(s);
-                crate::plugin_host::on_sidecar_plugins_updated(s, &active_server);
-            }
+            crate::surfaces::browser::rpc::on_sse_connected(s, &active_server);
+            crate::plugin_host::on_sidecar_plugins_updated(s, &active_server);
             // A restarted server forgets its file watches (`server.connected` in Desktop), and a
             // change made meanwhile went unreported.
             if let Some(m) = crate::files::split::ready_module(s) { (m.watch_connected)(s, true); }
@@ -237,15 +236,14 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             let active_server = crate::servers::runtime::active(s).clone();
             reconnect::note_server_version(s, &active_server);
             crate::plugin_host::bridge::servers::on_stream_up(s, &active_server);
+            #[cfg(not(target_arch = "wasm32"))]
+            crate::tabs::sections::share::connected(s);
             crate::start_location::ask_on_connect(s);
             s.reconnected_starts(tx);
             if let Some(m) = crate::files::split::ready_module(s) { (m.watch_connected)(s, false); }
             #[cfg(not(target_arch = "wasm32"))]
-            {
-                crate::surfaces::browser::rpc::on_sse_connected(s, &active_server);
-                crate::tabs::sections::share::connected(s);
-                crate::plugin_host::on_sidecar_plugins_updated(s, &active_server);
-            }
+            crate::surfaces::browser::rpc::on_sse_connected(s, &active_server);
+            crate::plugin_host::on_sidecar_plugins_updated(s, &active_server);
         }
         Incoming::Status(e) => status_toast::from_server(s, e),
         Incoming::Failed(e) => failed(s, e, tx),

@@ -226,7 +226,7 @@ impl HostGate {
 }
 
 fn eval_host_gate(decision: Decision) -> HostGate {
-    // Fork builds set it when compiled, so a custom build never updates itself to upstream's.
+    // Retain the compile-time opt-out for custom builds without their own updater.
     if option_env!("OPENCODE_DISABLE_AUTOUPDATE").is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true")) {
         return HostGate::EnvDisabled;
     }

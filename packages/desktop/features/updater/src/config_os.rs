@@ -46,6 +46,9 @@ impl Platform for LocalizedPlatform {
     fn check(&self) -> Result<Option<Target>, String> {
         self.inner.check().map_err(|why| {
             opencode_kernel::diag_eprintln!("updater: check failed: {why}");
+            if crate::FORK_UPDATER {
+                return why;
+            }
             opencode_i18n::t!("rune.updater.checkFailed").into()
         })
     }
@@ -288,6 +291,12 @@ pub(crate) fn linux_apply_config() -> rune_update::linux::LinuxUpdateConfig {
 /// Constructs the active OS platform updater backend on the background worker thread.
 pub(crate) fn make_platform() -> Option<Arc<dyn Platform>> {
     let (exe, updates) = (std::env::current_exe().ok()?, crate::updates_dir()?);
+    // Never fall through to the official feed, even if this app was moved.
+    #[cfg(target_os = "macos")]
+    if crate::FORK_UPDATER {
+        let inner = Arc::new(crate::fork::Nightly::new()?);
+        return Some(Arc::new(LocalizedPlatform { inner }));
+    }
     let service = active_service_url();
     if !allowed_update_url(&service) {
         opencode_kernel::diag_eprintln!("updater: off: refusing insecure feed URL {service}");

@@ -26,8 +26,35 @@ if [ "$BASE" != "$TAG" ] && [ "$(printf '%s\n%s\n' "$BASE" "$TAG" | sort -V | ta
     fi
   done
   export DROP
+  if [ "${GITHUB_ACTIONS:-}" = true ] && [ -z "$DROP" ]; then
+    # CI builds the final patch set in a detached checkout. Earlier revisions
+    # of the same change may conflict even after a follow-up resolved it.
+    # The fork engine's revision is 10000 + upstream's. Merge its source,
+    # then regenerate the two derived values against the new release.
+    installer=packages/desktop/crates/browser-pane/src/installer.rs
+    record=packages/desktop/scripts/guardrails/engine-inputs.txt
+    if ! diff -q <(git show "$BASE:$installer" | grep -v '^pub const ENGINE_REVISION:') \
+                 <(grep -v '^pub const ENGINE_REVISION:' "$installer") >/dev/null; then
+      fail "unexpected local changes to the browser engine installer"
+    fi
+    git restore --staged --source="$BASE" -- "$installer" "$record"
+    patch="$(git commit-tree "$(git write-tree)" -p "$BASE" -m "Fork sources")"
+    git restore --staged -- "$installer" "$record"
+    tree="$(git merge-tree --write-tree --merge-base="$BASE" "$TAG" "$patch")" || {
+      echo "$tree" >&2
+      fail "fork conflicts with $TAG"
+    }
+    snapshot="$(git commit-tree "$tree" -p "$TAG" -m "Apply fork changes from $(git rev-parse --short HEAD)")"
+    git switch --quiet --detach "$snapshot"
+    rev="$(sed -n 's/^pub const ENGINE_REVISION: u32 = \([0-9]*\);$/\1/p' "$installer")"
+    [ -n "$rev" ] || fail "cannot identify the browser engine revision"
+    sed -i.bak "s/^pub const ENGINE_REVISION: u32 = $rev;/pub const ENGINE_REVISION: u32 = $((10000 + rev));/" "$installer"
+    rm "$installer.bak"
+    (cd packages/desktop && node scripts/guardrails/engine-revision.mjs --write >&2)
+    git add "$installer" "$record"
+    git commit --quiet --amend --no-edit
   # shellcheck disable=SC2016
-  if ! GIT_SEQUENCE_EDITOR='f() { for h in $DROP; do sed -i.bak "/^pick $h/d" "$1"; done; }; f' \
+  elif ! GIT_SEQUENCE_EDITOR='f() { for h in $DROP; do sed -i.bak "/^pick $h/d" "$1"; done; }; f' \
        git -c core.abbrev=7 rebase -q -i --onto "$TAG" "$BASE"; then
     git rebase --abort || true
     fail "rebase onto $TAG conflicts; resolve it by hand"

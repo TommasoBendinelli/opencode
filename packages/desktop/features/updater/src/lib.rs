@@ -13,6 +13,11 @@ pub mod apply;
 mod config;
 #[cfg(not(target_arch = "wasm32"))]
 mod config_os;
+#[cfg(target_os = "macos")]
+mod fork;
+
+pub const FORK_UPDATER: bool = cfg!(target_os = "macos")
+    && matches!(option_env!("OPENCODE_FORK_UPDATER"), Some(s) if matches!(s.as_bytes(), b"1"));
 #[cfg(not(target_arch = "wasm32"))]
 mod host;
 #[cfg(not(target_arch = "wasm32"))]

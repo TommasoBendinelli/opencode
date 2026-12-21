@@ -67,6 +67,7 @@ jobs:
           command -v ninja >/dev/null || brew install ninja
 
       - name: Build
+        id: desktop
         env:
           OPENCODE_RUNE_PROFILE: release-thin
           OPENCODE_RUNE_KEEP_SYMBOLS: "1"
@@ -82,6 +83,14 @@ jobs:
           path: ${{ runner.temp }}/opencode-fork.tar.gz
           retention-days: 3
           compression-level: 0
+
+      # The Mac checks this name before fetching the 300+ MB app archive.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.desktop.outputs.marker }}
+          path: ${{ runner.temp }}/out/build.env
+          if-no-files-found: error
+          retention-days: 3
 
       - name: Trim the cache
         if: always()

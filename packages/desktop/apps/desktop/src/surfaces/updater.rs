@@ -291,6 +291,9 @@ pub(crate) fn sync_auto_check_pref() {
         .and_then(|raw| parse_bool_pref(&raw))
         .unwrap_or(true);
     opencode_feature_updater::set_auto_check(enabled);
+    if opencode_feature_updater::FORK_UPDATER {
+        crate::menubar::refresh();
+    }
 }
 
 /// Syncs `plugin.updater` / `installOnQuit` (`{"enabled": bool}` or bool, default `false`) into
@@ -314,6 +317,9 @@ pub(crate) fn sync_install_on_quit_pref() {
         .and_then(|raw| parse_bool_pref(&raw))
         .unwrap_or(false);
     opencode_feature_updater::set_install_on_quit(enabled);
+    if opencode_feature_updater::FORK_UPDATER {
+        crate::menubar::refresh();
+    }
 }
 
 /// Starts the update service after the first frame when this build updates itself.
