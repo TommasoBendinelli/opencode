@@ -172,7 +172,6 @@ fn app(
     before_settings
         .into_iter()
         .map(|e| build_plugin_native_item(e, all_plugins))
-        .chain(automatic_updates())
         .chain([
             act_item(None, "App/InstallCli", t!("desktop.menu.installCli"), Act::InstallCli),
             keyed(act_item(None, "App/Settings", t!("desktop.menu.settings"), Act::Settings), Bind::Settings).keys_first(),
@@ -185,35 +184,6 @@ fn app(
         ])
         .chain(after_builtin.into_iter().map(|e| build_plugin_native_item(e, all_plugins)))
         .collect()
-}
-
-#[cfg(target_os = "macos")]
-fn automatic_updates() -> Option<MenuItem<App>> {
-    use opencode_feature_updater as updates;
-    if !updates::FORK_UPDATER {
-        return None;
-    }
-    let on = updates::auto_check_enabled() && updates::install_on_quit_enabled();
-    Some(MenuItem::with_action("Automatically Update on Quit", move |app: &mut App, tx: &mut Tx| {
-        let enabled = !on;
-        for key in ["autoCheck", "installOnQuit"] {
-            if crate::plugin_host::stores::set("plugin.updater", key, format!("{{\"enabled\":{enabled}}}")) {
-                crate::plugin_host::services::store::store_changed("updater", key);
-            }
-        }
-        crate::updater::sync_auto_check_pref();
-        crate::updater::sync_install_on_quit_pref();
-        rune::Tracked::touch(&app.plugins);
-        if enabled {
-            crate::updater::check_with_dialog(app);
-        }
-        tx.animated();
-    }).id("App/AutomaticUpdates").checked(on).enabled(crate::updater::shared_enabled()))
-}
-
-#[cfg(not(target_os = "macos"))]
-fn automatic_updates() -> Option<MenuItem<App>> {
-    None
 }
 
 fn build_plugin_native_item(
