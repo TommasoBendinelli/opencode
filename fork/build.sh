@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the checked-out tree into OUT, ad-hoc signed (fork/install.sh signs and installs it):
-#   OUT/OpenCode.app                          the app, stable identity, auto-update compiled off,
+#   OUT/OpenCode.app                          the app, stable identity, fork-only updater,
 #                                             accepting only an engine installed beside it locally
 #   OUT/engine/<cef>.<revision>/OpenCode Browser Engine.app
 #   OUT/build.env                             VERSION, ENGINE_VERSION, COMMIT
@@ -61,7 +61,7 @@ build_app() {
   OPENCODE_RUNE_VERSION="$VERSION" \
   OPENCODE_RUNE_BUILD_CHANNEL=stable \
   OPENCODE_RUNE_SQUIRREL_BRIDGE=0 \
-  OPENCODE_DISABLE_AUTOUPDATE=1 \
+  OPENCODE_FORK_UPDATER=1 \
   OPENCODE_BROWSER_ENGINE_SOURCE="" \
   OPENCODE_BROWSER_ENGINE_TRUST="sha256:0000000000000000000000000000000000000000000000000000000000000000" \
   OPENCODE_RUNE_SYMBOLS="$OUT/symbols" \
@@ -73,5 +73,14 @@ if ! build_app; then
 fi
 mv "$APP_OUT/OpenCode.app" "$OUT/OpenCode.app"
 rm -rf "$APP_OUT"
+# Ship the updater with the app. A local checkout may be on another branch.
+HELPER="$OUT/OpenCode.app/Contents/Resources/fork"
+mkdir -p "$HELPER"
+cp "$FORK_REPO"/fork/{lib,nightly,install}.sh "$HELPER/"
+TREE="$(git -C "$FORK_REPO" rev-parse 'HEAD^{tree}')"
+echo "$VERSION $TREE ${GITHUB_RUN_NUMBER:-0}" > "$HELPER/current"
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "marker=opencode-meta-$VERSION-$TREE" >> "$GITHUB_OUTPUT"
+fi
 printf 'VERSION=%s\nENGINE_VERSION=%s\nCOMMIT=%s\n' "$VERSION" "$ENGINE_VERSION" "$(git -C "$FORK_REPO" rev-parse HEAD)" > "$OUT/build.env"
 say "built $OUT (OpenCode $VERSION, engine $ENGINE_VERSION)"

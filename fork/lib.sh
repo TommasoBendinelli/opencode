@@ -31,6 +31,6 @@ log_to() { # <name>
 lock() { # <name>
   mkdir -p "$FORK_WORK"
   FORK_LOCK="$FORK_WORK/.$1.lock"
-  mkdir "$FORK_LOCK" 2>/dev/null || { say "another $1 is running ($FORK_LOCK)"; exit 0; }
+  mkdir "$FORK_LOCK" 2>/dev/null || { say "another $1 is running ($FORK_LOCK)" >&2; exit "${2:-0}"; }
   trap 'rmdir "$FORK_LOCK" 2>/dev/null || true' EXIT
 }
