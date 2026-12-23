@@ -8,18 +8,65 @@ on:
   schedule:
     - cron: "30 2 * * *"
   workflow_dispatch:
+    inputs:
+      mac_build:
+        description: "fork/publish.sh only: '<release asset id> <sha256>' of a build made on the Mac"
+        default: ""
 
 permissions:
   contents: read
   actions: write
 
 concurrency:
-  group: fork-nightly
+  group: fork-nightly${{ inputs.mac_build && '-mac' || '' }}
   cancel-in-progress: false
 
 jobs:
+  # The app's updater takes builds only from this workflow's runs. This passes on one that the Mac
+  # built and fork/publish.sh uploaded to a draft release, so it needs no macOS runner.
+  from-mac:
+    if: github.repository == 'TommasoBendinelli/opencode' && inputs.mac_build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # draft releases are hidden from a read-only token
+    steps:
+      - name: Fetch the Mac's build
+        id: fetch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC_BUILD: ${{ inputs.mac_build }}
+        run: |
+          read -r asset sha <<< "$MAC_BUILD"
+          [[ "$asset" =~ ^[0-9]+$ && "$sha" =~ ^[0-9a-f]{64}$ ]]
+          mkdir "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP"
+          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > mac.tar.gz
+          echo "$sha  mac.tar.gz" | sha256sum -c
+          tar -xzf mac.tar.gz -C out && rm mac.tar.gz
+          current=out/OpenCode.app/Contents/Resources/fork/current
+          read -r version tree _ < "$current"
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+){2}$ && "$tree" =~ ^[0-9a-f]{40}$ ]]
+          # The updater compares run numbers, so the build takes this run's.
+          echo "$version $tree $GITHUB_RUN_NUMBER" > "$current"
+          tar -czf opencode-fork.tar.gz -C out OpenCode.app engine build.env
+          echo "marker=opencode-meta-$version-$tree" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencode-fork
+          path: ${{ runner.temp }}/opencode-fork.tar.gz
+          retention-days: 3
+          compression-level: 0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.fetch.outputs.marker }}
+          path: ${{ runner.temp }}/out/build.env
+          if-no-files-found: error
+          retention-days: 3
+
   build:
-    if: github.repository == 'TommasoBendinelli/opencode'
+    if: github.repository == 'TommasoBendinelli/opencode' && !inputs.mac_build
     runs-on: macos-15
     timeout-minutes: 330
     steps:
