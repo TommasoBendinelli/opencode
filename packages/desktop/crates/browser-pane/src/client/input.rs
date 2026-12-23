@@ -265,8 +265,9 @@ impl BrowserHost {
             return KeyForward::Ignored;
         }
         // A modifier pressed or released on its own goes to the page as a key of its own, so a
-        // page's Shift (or Control, Alt, Meta) `keydown` / `keyup` fires as in a browser. Rune
-        // routes both its press and its release through `on_key`, so `pressed` says which it is.
+        // page's Shift (or Control, Alt, Meta) `keydown` / `keyup` fires as in a browser. The
+        // press comes from the window's `on_key` (`surface_modifier_down`), the release from the
+        // surface's `on_key_up`; `pressed` says which it is.
         if let Key::Modifier { pressed, .. } = ev.key {
             let Some(name) = modifier_key_str(&ev.key) else { return KeyForward::Ignored };
             self.send(HostMsg::Key {
