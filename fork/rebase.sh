@@ -29,7 +29,8 @@ if [ "$BASE" != "$TAG" ] && [ "$(printf '%s\n%s\n' "$BASE" "$TAG" | sort -V | ta
   if [ "${GITHUB_ACTIONS:-}" = true ] && [ -z "$DROP" ]; then
     # CI builds the final patch set in a detached checkout. Earlier revisions
     # of the same change may conflict even after a follow-up resolved it.
-    # The fork engine's revision is 10000 + upstream's. Merge its source,
+    # The fork engine's revision is 11000 + upstream's: raise the 11 whenever the fork changes the
+    # engine, so an updated app never reattaches to an older one. Merge its source,
     # then regenerate the two derived values against the new release.
     installer=packages/desktop/crates/browser-pane/src/installer.rs
     record=packages/desktop/scripts/guardrails/engine-inputs.txt
@@ -48,7 +49,7 @@ if [ "$BASE" != "$TAG" ] && [ "$(printf '%s\n%s\n' "$BASE" "$TAG" | sort -V | ta
     git switch --quiet --detach "$snapshot"
     rev="$(sed -n 's/^pub const ENGINE_REVISION: u32 = \([0-9]*\);$/\1/p' "$installer")"
     [ -n "$rev" ] || fail "cannot identify the browser engine revision"
-    sed -i.bak "s/^pub const ENGINE_REVISION: u32 = $rev;/pub const ENGINE_REVISION: u32 = $((10000 + rev));/" "$installer"
+    sed -i.bak "s/^pub const ENGINE_REVISION: u32 = $rev;/pub const ENGINE_REVISION: u32 = $((11000 + rev));/" "$installer"
     rm "$installer.bak"
     (cd packages/desktop && node scripts/guardrails/engine-revision.mjs --write >&2)
     git add "$installer" "$record"

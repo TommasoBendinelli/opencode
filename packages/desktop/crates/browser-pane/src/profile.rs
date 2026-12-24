@@ -28,9 +28,12 @@ pub fn try_shared_profile_dir() -> Option<PathBuf> {
     Some(crate::installer::engine_dirs()?.state().join("browser-profile"))
 }
 
-/// The app's own lasting profile, tagged like its socket (`browser-profile-<tag>`).
+/// The app's own lasting profile, tagged like its socket (`browser-profile-<tag>`). A build of this
+/// fork replaces the official app at the same path but cannot read the cookies it saved (another
+/// Keychain item encrypts them), so it keeps a profile of its own beside that one.
 pub fn profile_dir_for(root: &Path, exe: &Path) -> PathBuf {
-    root.join(format!("browser-profile-{}", exe_tag(exe)))
+    let fork = cfg!(target_os = "macos") && option_env!("OPENCODE_FORK_UPDATER") == Some("1");
+    root.join(format!("browser-profile-{}{}", if fork { "fork-" } else { "" }, exe_tag(exe)))
 }
 
 /// The profile the engine gets: the environment's, then the app's choice, then its own.

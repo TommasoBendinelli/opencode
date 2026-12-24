@@ -20,20 +20,32 @@ APP="$DIR/OpenCode.app"
 ENGINE_APP="$DIR/engine/$ENGINE_VERSION/OpenCode Browser Engine.app"
 [ -d "$APP" ] && [ -d "$ENGINE_APP" ] || fail "incomplete build in $DIR"
 
+# The browser engine keeps website logins only under a certificate with an Apple team: macOS then
+# lets every later build open the engine's Keychain item, without asking (mac_app.rs, `signer`).
+# Without such a certificate it runs on a throwaway profile and forgets logins on every quit.
+ENGINE_SIGN_ID="${OPENCODE_FORK_ENGINE_SIGN_ID:-$(security find-identity -v -p codesigning |
+  sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "Apple Development: .*/\1/p' | head -1)}"
+ENGINE_SIGN_ID="${ENGINE_SIGN_ID:-$FORK_SIGN_ID}"
+sign_engine() { codesign --force --timestamp=none --sign "$ENGINE_SIGN_ID" "$@" >/dev/null; }
 if [ "$mode" != apply ]; then
-  say "signing with $FORK_SIGN_ID"
+  say "signing with $FORK_SIGN_ID, the browser engine with $ENGINE_SIGN_ID"
   for helper in "$ENGINE_APP"/Contents/Frameworks/*.app; do
-    codesign --force --sign "$FORK_SIGN_ID" "$helper" >/dev/null || fail "codesign $helper"
+    sign_engine "$helper" || fail "codesign $helper"
   done
-  codesign --force --deep --sign "$FORK_SIGN_ID" "$ENGINE_APP/Contents/Frameworks/Chromium Embedded Framework.framework" >/dev/null \
-    || fail "codesign CEF"
-  codesign --force --sign "$FORK_SIGN_ID" "$ENGINE_APP" >/dev/null || fail "codesign engine"
+  sign_engine --deep "$ENGINE_APP/Contents/Frameworks/Chromium Embedded Framework.framework" || fail "codesign CEF"
+  sign_engine "$ENGINE_APP" || fail "codesign engine"
+  team="$(codesign -dv "$ENGINE_APP" 2>&1 | sed -n 's/^TeamIdentifier=\([A-Z0-9]\{10\}\)$/\1/p')"
+  if [ -n "$team" ]; then
+    # Named by team, not by certificate, so the Keychain item also outlives a renewed one.
+    sign_engine -r="designated => anchor apple generic and identifier \"co.anomaly.opencode.browser-engine\" and certificate leaf[subject.OU] = \"$team\"" \
+      "$ENGINE_APP" || fail "codesign engine"
+  fi
   codesign --force --deep --sign "$FORK_SIGN_ID" "$APP" >/dev/null || fail "codesign app"
 fi
 # Require the local signing identity both when staging and just before replacement.
-[[ "$FORK_SIGN_ID" =~ ^[a-fA-F0-9]{40}$ ]] || fail "expected the signing certificate fingerprint"
-verify() { codesign --verify --deep --strict -R="certificate leaf = H\"$FORK_SIGN_ID\"" "$1"; }
-verify "$APP" && verify "$ENGINE_APP" || fail "signature verification failed"
+[[ "$FORK_SIGN_ID" =~ ^[a-fA-F0-9]{40}$ && "$ENGINE_SIGN_ID" =~ ^[a-fA-F0-9]{40}$ ]] || fail "expected the signing certificate fingerprint"
+verify() { codesign --verify --deep --strict -R="certificate leaf = H\"${2:-$FORK_SIGN_ID}\"" "$1"; }
+verify "$APP" && verify "$ENGINE_APP" "$ENGINE_SIGN_ID" || fail "signature verification failed"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" = ai.opencode.desktop ] &&
   [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "$VERSION" ] ||
   fail "wrong OpenCode bundle or version"

@@ -9,6 +9,12 @@ set -euo pipefail
 DIR="${1:?usage: fork/publish.sh DIR}"
 [ -d "$DIR/OpenCode.app" ] && [ -d "$DIR/engine" ] && [ -f "$DIR/build.env" ] || fail "incomplete build in $DIR"
 "$DIR/OpenCode.app/Contents/MacOS/OpenCode" --version || fail "the built app does not run"
+# fork/install.sh signs the engine with a personal Apple certificate, whose name and e-mail a
+# signature carries. The download is public, so offer a build before installing it.
+for engine in "$DIR"/engine/*/*.app; do
+  signature="$(codesign -dvv "$engine" 2>&1 || true)"
+  [[ "$signature" != *"Authority=Apple"* ]] || fail "$DIR is signed with an Apple certificate; build it again to publish it"
+done
 
 TMP="$(mktemp -d)"
 RELEASE=""

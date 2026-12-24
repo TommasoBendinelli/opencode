@@ -202,20 +202,54 @@ impl CookieKey {
 /// This run's key, with what decided it.
 pub struct KeyDecision {
     pub key: CookieKey,
-    /// A valid Developer ID build from Anomaly's team (`is_developer_id_signed`).
+    /// A valid Developer ID build from Anomaly's team, or a valid build of this fork (`signer`).
     pub signed: bool,
 }
 
 static COOKIE_KEY: std::sync::OnceLock<CookieKey> = std::sync::OnceLock::new();
 
+/// Whose signature the running engine carries. Each signer's builds share one Keychain item, whose
+/// access list names their signature, and one lasting profile, so sign-ins survive an update.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Signer {
+    /// Anomaly's Developer ID.
+    Official,
+    /// An Apple Development certificate, with which `fork/install.sh` signs this fork's engine.
+    Fork,
+}
+
+static SIGNER: std::sync::OnceLock<Option<Signer>> = std::sync::OnceLock::new();
+
+/// The running engine's signer; `None` for ad-hoc, other-team and no longer valid signatures.
+pub fn signer() -> Option<Signer> {
+    *SIGNER.get_or_init(|| {
+        if satisfies(DEVELOPER_ID_REQUIREMENT) || debug_override("OPENCODE_BROWSER_FAULT_SIGNED").is_some() {
+            Some(Signer::Official)
+        } else if satisfies(FORK_REQUIREMENT) {
+            Some(Signer::Fork)
+        } else {
+            None
+        }
+    })
+}
+
+/// The Keychain item this engine's cookie key lives in. The fork never opens the official app's:
+/// that item's access list does not name the fork, so macOS would ask the person for a password.
+pub fn keychain_service_name() -> &'static str {
+    match signer() {
+        Some(Signer::Fork) => "OpenCode Fork Browser Safe Storage",
+        _ => "OpenCode Browser Safe Storage",
+    }
+}
+
 /// Decides this run's key once, in the browser process, before CEF starts (`Profile::open`). Only
-/// a Developer ID build without `OPENCODE_BROWSER_MOCK_KEYCHAIN=1` whose default keychain is
+/// a Developer ID build (or a build of this fork, with an item of its own) without `OPENCODE_BROWSER_MOCK_KEYCHAIN=1` whose default keychain is
 /// unlocked, readable and writable uses the Keychain. A locked keychain would make Chromium show
 /// macOS's unlock dialog and hold every cookie until it is answered, and a missing one (or no
 /// login session) fails the read outright, so such a run uses the mock key; `Profile::open` then
 /// gives it a throwaway profile (READER-9 #378 should-fix 2).
 pub fn decide_cookie_key() -> KeyDecision {
-    let signed = is_developer_id_signed() || debug_override("OPENCODE_BROWSER_FAULT_SIGNED").is_some();
+    let signed = signer().is_some();
     let mock = std::env::var_os("OPENCODE_BROWSER_MOCK_KEYCHAIN").as_deref() == Some(std::ffi::OsStr::new("1"));
     let key = if signed && !mock && keychain_ready() { CookieKey::Keychain } else { CookieKey::Mock };
     let _ = COOKIE_KEY.set(key);
@@ -266,20 +300,27 @@ fn keychain_ready() -> bool {
 /// passes for it.
 const DEVELOPER_ID_REQUIREMENT: &str = "anchor apple generic and identifier \"co.anomaly.opencode.browser-engine\" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"5NZ4Q7NXJ4\"";
 
-/// Whether the running engine is a valid Developer ID build signed by Anomaly's team
-/// (`SecCodeCheckValidity` against [`DEVELOPER_ID_REQUIREMENT`]). Only such a build opens the real
-/// Keychain item `"OpenCode Browser Safe Storage"`, whose access list names that signature. Ad-hoc,
-/// "Apple Development", other-team or self-signed builds, and a signed build whose signature no
-/// longer validates, would make macOS ask the person for their password (`SecurityAgent`) or
-/// re-ACL the item, so they stay on `--use-mock-keychain` (READER-9 #378 should-fix 1).
-pub fn is_developer_id_signed() -> bool {
+/// This fork's engine: the same bundle identifier, signed with an Apple Development certificate
+/// (leaf marker extension `1.2.840.113635.100.6.1.12`), as `fork/install.sh` does when the Mac has
+/// one. Its team makes macOS open the fork's Keychain item for the next build without a question; a
+/// self-signed certificate has no team, and macOS then ties the item to one exact build.
+const FORK_REQUIREMENT: &str = "anchor apple generic and identifier \"co.anomaly.opencode.browser-engine\" and certificate leaf[field.1.2.840.113635.100.6.1.12] exists";
+
+/// Whether the running engine's signature is valid and meets `requirement`
+/// (`SecCodeCheckValidity`). Only a build that meets [`DEVELOPER_ID_REQUIREMENT`] opens the real
+/// Keychain item `"OpenCode Browser Safe Storage"`, whose access list names that signature, and only
+/// one that meets [`FORK_REQUIREMENT`] opens the fork's. Ad-hoc, other-team or self-signed builds,
+/// and a signed build whose signature no longer validates, would make
+/// macOS ask the person for their password (`SecurityAgent`) or re-ACL the item, so they stay on
+/// `--use-mock-keychain` (READER-9 #378 should-fix 1).
+fn satisfies(requirement_text: &str) -> bool {
     const K_SEC_CS_DEFAULT_FLAGS: u32 = 0;
     const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
     unsafe {
         let text = CFStringCreateWithBytes(
             std::ptr::null(),
-            DEVELOPER_ID_REQUIREMENT.as_ptr(),
-            DEVELOPER_ID_REQUIREMENT.len() as isize,
+            requirement_text.as_ptr(),
+            requirement_text.len() as isize,
             K_CF_STRING_ENCODING_UTF8,
             0,
         );

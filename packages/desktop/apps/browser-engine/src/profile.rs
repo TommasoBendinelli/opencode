@@ -93,6 +93,7 @@ fn state_dir() -> PathBuf {
 ///   `OPENCODE_BROWSER_MOCK_KEYCHAIN=1`) never uses the lasting profile, whatever it holds, so it
 ///   neither writes mock-key cookies into a Keychain profile nor records `mock` on a fresh one.
 /// - A run whose key differs from the recorded one never uses it.
+/// - The fork's own profile (`browser-pane`'s `profile_dir_for`) never takes a mock-key run.
 /// - A profile with cookies and no record is taken as written with the Keychain, as every
 ///   Developer ID engine since `156.0.26-3` wrote it. A Developer ID run on the Keychain uses it
 ///   and records `keychain`. A mock-key run never guesses, and does not use it.
@@ -101,6 +102,12 @@ fn lasting_key_check(root: &Path, decision: &crate::mac_app::KeyDecision) -> Res
     use crate::mac_app::CookieKey;
     if decision.signed && decision.key == CookieKey::Mock {
         return Err("a Developer ID build without its Keychain (locked or missing keychain, or OPENCODE_BROWSER_MOCK_KEYCHAIN=1) never writes into the lasting profile".into());
+    }
+    // A mock-key run would claim the fork's still empty profile, and every signed one after it
+    // would then have to leave it.
+    let fork = root.file_name().is_some_and(|n| n.to_string_lossy().starts_with("browser-profile-fork-"));
+    if fork && decision.key == CookieKey::Mock {
+        return Err("the fork's profile takes only the Keychain key (fork/install.sh signs the engine for it)".into());
     }
     let marker = root.join("opencode-cookie-key");
     let recorded = std::fs::read_to_string(&marker).ok().and_then(|s| CookieKey::parse(s.trim()));
