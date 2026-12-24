@@ -132,8 +132,9 @@ impl CefRuntime {
                 .unwrap_or_default(),
             // Dedicated macOS Keychain item name (CEF PR #4247) so OSCrypt creates and owns its
             // own item under our Developer ID identity instead of colliding with `"Chromium Safe Storage"`.
+            // A build of this fork has an item of its own (`mac_app::keychain_service_name`).
             #[cfg(target_os = "macos")]
-            keychain_service_name: CefString::from("OpenCode Browser Safe Storage"),
+            keychain_service_name: CefString::from(crate::mac_app::keychain_service_name()),
             #[cfg(target_os = "macos")]
             keychain_account_name: CefString::from("OpenCode Browser"),
             ..Default::default()
@@ -342,7 +343,7 @@ wrap_app! {
             cmd.append_switch(Some(&"disable-popup-blocking".into()));
             // Windows keeps real DPAPI cookie encryption (silent, logon-bound).
             // macOS uses real Keychain encryption under `"OpenCode Browser Safe Storage"` (CEF PR #4247)
-            // on valid Developer ID builds from Anomaly's team whose keychain is unlocked
+            // (the fork's own item on its builds) on valid Developer ID builds whose keychain is unlocked
             // (`mac_app::decide_cookie_key`), while keeping `--use-mock-keychain` for every other
             // signature, `OPENCODE_BROWSER_MOCK_KEYCHAIN=1` runs and a locked or missing keychain,
             // so no run ever prompts; `Profile::open` keeps mock-key runs out of a Keychain profile.
