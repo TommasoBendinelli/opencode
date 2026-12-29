@@ -327,6 +327,45 @@ impl App {
     }
 }
 
+/// Takes `original` with the user's marks on it (the viewer's Draw on image). An image still in the
+/// composer is replaced where it stands, its mention included; any other gets the copy attached as
+/// a pasted image, since a sent message keeps its own.
+pub(crate) fn add_drawing(s: &mut App, original: &session_view::images::Dragged, png: Vec<u8>, tx: &mut Tx) -> bool {
+    use opencode_kit::prompt::inline_attachment_key;
+    use session_view::composer::attachments::{PasteOutcome, try_attach_pasted_image};
+    if let session_view::images::Dragged::File(f) = original {
+        let key = inline_attachment_key(f);
+        if let Some(at) = s.composer_ext.attach.files.iter().position(|a| inline_attachment_key(a) == key) {
+            let stem = f.name.rsplit_once('.').map_or(f.name.as_str(), |(stem, _)| stem);
+            let drawn = opencode_kit::model::Attachment { mime: "image/png".into(), name: format!("{stem}.png"), bytes: png.into(), media: None };
+            let (old, new) = (format!("attachment:{key}"), format!("attachment:{}", inline_attachment_key(&drawn)));
+            s.composer_ext.attach.files[at] = drawn;
+            if s.composer.pills().any(|(_, id)| id == old) {
+                let mut marks = s.composer.marks().to_vec();
+                for mark in &mut marks {
+                    if let rune::Mark::Pill(id) = &mut mark.mark && *id == old {
+                        id.clone_from(&new);
+                    }
+                }
+                s.composer.set_marks(marks);
+            }
+            s.kernel.slots.get_mut(&crate::mentions::MENTIONS).invalidate_cache();
+            s.suggest_edited();
+            s.focus_composer(tx);
+            return true;
+        }
+    }
+    // The composer takes nothing under an open dialog, which the viewer is.
+    let viewing = s.composer_ext.attach.store.viewing.take();
+    let added = try_attach_pasted_image(s, "image/png", "png", png) == PasteOutcome::Attached;
+    if added {
+        s.focus_composer(tx);
+    } else {
+        s.composer_ext.attach.store.viewing = viewing;
+    }
+    added
+}
+
 pub(crate) fn remove_button(p: &Pal, name: &str, w: f32, on: impl Fn(&mut App) + 'static) -> El {
     session_view::composer::attachments::remove_button(p, name, w, on)
 }

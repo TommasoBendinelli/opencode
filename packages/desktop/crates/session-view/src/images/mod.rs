@@ -8,6 +8,7 @@ mod cache;
 pub mod drag;
 mod gallery;
 pub mod markdown;
+mod markup;
 pub mod menu;
 mod sniff;
 #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
@@ -81,6 +82,8 @@ pub struct MediaStore {
     pub(crate) media_ui: crate::media::UiState,
     /// The image open in the viewer (decoded at full resolution on demand).
     pub viewing: Option<Viewing>,
+    /// The drawing on the open image, if any.
+    pub(crate) markup: markup::Markup,
     pub(crate) header_fade: rune::Tracked<viewer::HeaderFade>,
     /// The open image's zoom and pan.
     pub zoom: rune_kit::ImageZoom,
@@ -102,7 +105,7 @@ impl Default for MediaStore {
         let media = Media::default();
         let markdown = Rc::new(markdown::MdStore::default());
         let slot = StoreSlot::new(media.state.clone(), media.version.clone(), markdown.clone());
-        Self { videos: Default::default(), audio: Default::default(), media_ui: Default::default(), viewing: None, header_fade: Default::default(), zoom: Default::default(), waker: None, cache: RefCell::default(), upgrades: cache::Upgrades::default(), #[cfg(not(target_arch = "wasm32"))] sync_fixtures: RefCell::default(), media, markdown, slot }
+        Self { videos: Default::default(), audio: Default::default(), media_ui: Default::default(), viewing: None, markup: Default::default(), header_fade: Default::default(), zoom: Default::default(), waker: None, cache: RefCell::default(), upgrades: cache::Upgrades::default(), #[cfg(not(target_arch = "wasm32"))] sync_fixtures: RefCell::default(), media, markdown, slot }
     }
 }
 

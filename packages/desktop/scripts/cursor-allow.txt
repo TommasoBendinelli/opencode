@@ -40,6 +40,7 @@ crates/session-view/src/media/tools.rs | Pointer | 1 | a failed tool-result imag
 # Other cursors official has
 crates/opencode-ui/src/widgets.rs | ZoomIn | 1 | reply and file Mermaid cards and rendered Markdown file images opening the lightbox: packages/session-ui/src/components/markdown.css:604 zoom-in
 crates/session-view/src/images/mod.rs | ZoomIn | 1 | a Markdown image: packages/session-ui/src/components/markdown.css:604 zoom-in
+crates/session-view/src/images/viewer/markup.rs | Crosshair | 1 | the image under the pen of Draw on image, as a drawing canvas (fork only, no official counterpart)
 crates/session-view/src/images/viewer.rs | ZoomIn | 1 | image thumbnails opening the lightbox (tool results, user attachments, composer attachments): packages/session-ui/src/components/message-part.css:772 zoom-in
 crates/session-view/src/media/gallery.rs | ZoomIn | 1 | reply and turn media gallery image tiles: packages/session-ui/src/media/media-gallery.css:23 zoom-in
 features/inbox/src/queue/view/row.rs | Text | 1 | a queued message's words: packages/app/src/session/composer/queue-panel.tsx:229 cursor-text

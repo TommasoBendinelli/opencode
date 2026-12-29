@@ -1,5 +1,6 @@
 #[path = "viewer_inner.rs"]
 mod inner;
+mod markup;
 mod ops;
 
 use std::collections::HashMap;
@@ -492,8 +493,9 @@ mod view_ops {
     use rune::{El, Image, Spring, Transition, Tx};
     use rune_kit::Preview;
 
+    use super::super::markup::Sheet;
     use super::super::{Dragged, draggable, menu};
-    use super::{PreviewArgs, Strip, ops};
+    use super::{PreviewArgs, Strip, Viewing, markup, ops};
     #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
     use super::{build_attachment_viewing, open, reply_strip};
     use crate::TimelineHost;
@@ -527,6 +529,9 @@ mod view_ops {
     pub(super) trait ViewerViewOps: 'static {
         fn wrap_menu(&self, e: El, dragged: Dragged) -> El;
         fn build_preview(&self, p: &Pal, a: PreviewArgs<'_>) -> El;
+        /// The pencil that starts a drawing, when the host takes one of `v`.
+        fn draw_button(&self, p: &Pal, v: &Viewing) -> Option<El>;
+        fn build_markup(&self, p: &Pal, sheet: &Sheet, v: &Viewing, window: [f32; 2]) -> El;
     }
 
     const _: Option<&dyn ViewerViewOps> = None;
@@ -552,6 +557,12 @@ mod view_ops {
                 // Arrows step the gallery; every other key goes on to the preview's own zoom keys.
                 .on_key(|s: &mut S, ev, tx| ops::arrow(s, ev, tx))
                 .build(a.zoom, &crate::palette::kit(p), a.window, a.reduced_motion)
+        }
+        fn draw_button(&self, p: &Pal, v: &Viewing) -> Option<El> {
+            markup::ready(self, v).then(|| markup::draw_button::<S>(p))
+        }
+        fn build_markup(&self, p: &Pal, sheet: &Sheet, v: &Viewing, window: [f32; 2]) -> El {
+            markup::view::<S>(p, sheet, v, window)
         }
     }
 }
@@ -614,6 +625,9 @@ fn viewer_inner(
         .or_else(|| layout_size("window"))
         .unwrap_or([1280.0, 820.0]);
     let fade = SpringPair::new(Spring::new(0.15, 0.0), Spring::new(0.12, 0.0));
+    if let Some(sheet) = store.markup.sheet() {
+        return vec![inner::viewer_scrim(p, fade), vops.build_markup(p, sheet, v, window)];
+    }
     let (scrim, picture, natural) = inner::viewer_scrim_and_picture(p, v, store, ops::flight(s.knobs()), fade);
     let image = vops
         .wrap_menu(el(), v.dragged.clone())
@@ -633,6 +647,10 @@ fn viewer_inner(
         p,
         PreviewArgs { name: v.name.clone(), natural, image, fade, labels, zoom: &store.zoom, window, reduced_motion, landing },
     );
+    let preview = match vops.draw_button(p, v) {
+        Some(button) => preview.child(button.transition(Transition::opacity().springs(fade))),
+        None => preview,
+    };
     vec![scrim, preview]
 }
 

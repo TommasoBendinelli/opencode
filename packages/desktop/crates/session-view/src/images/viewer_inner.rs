@@ -354,6 +354,16 @@ pub(super) fn rect_in_port(home: Option<[f32; 4]>, port: Option<[f32; 4]>) -> bo
         && home[1] + home[3] <= port[1] + port[3] + 0.5
 }
 
+pub(super) fn viewer_scrim(p: &Pal, fade: SpringPair) -> El {
+    el()
+        .key("image-viewer-scrim")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(p.scrim)
+        .transition(Transition::opacity().springs(fade))
+}
+
 #[inline(never)]
 pub(super) fn viewer_scrim_and_picture(
     p: &Pal,
@@ -362,13 +372,7 @@ pub(super) fn viewer_scrim_and_picture(
     flight: Spring,
     fade: SpringPair,
 ) -> (El, El, [f32; 2]) {
-    let scrim = el()
-        .key("image-viewer-scrim")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .fill(p.scrim)
-        .transition(Transition::opacity().springs(fade));
+    let scrim = viewer_scrim(p, fade);
     let shown = v.resolution.shown();
     let natural = natural_of(v).map_or([1.0, 1.0], |[w, h]| [w as f32, h as f32]);
     let kit = crate::palette::kit(p);

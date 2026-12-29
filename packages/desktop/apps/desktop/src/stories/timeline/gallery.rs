@@ -151,6 +151,12 @@ fn setup_tool_result_images(s: &mut App) {
     }
 }
 
+/// The gallery with its first picture pasted into the composer, to draw on either.
+fn setup_draw_on_image(s: &mut App) {
+    setup(s);
+    session_view::composer::attachments::attach_pasted_image(s, "image/png", "png", pictures()[0].bytes.clone());
+}
+
 rune_register::register!(crate::stories::STORY_LIST: Story = [
     Story {
         path: "Timeline/Image gallery",
@@ -166,4 +172,5 @@ rune_register::register!(crate::stories::STORY_LIST: Story = [
 
 rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     ("tool-result-images", setup_tool_result_images),
+    ("draw-on-image", setup_draw_on_image),
 ]);

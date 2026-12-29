@@ -7,7 +7,7 @@ use opencode_kit::model::{Attachment, Transcript};
 use rune::{AnimExt, Image, Key, KeyEvent, Spring, Tx};
 use rune_knobs::Knobs;
 
-use super::super::MediaStore;
+use super::super::{Dragged, MediaStore};
 use super::{FadeEvent, GalleryStrip, HELD, Landing, Strip, Viewing, inner};
 use crate::TimelineHost;
 use crate::detail::Detail;
@@ -36,6 +36,7 @@ pub(super) trait ViewerOps: 'static {
     fn timeline_rows(&self, t: &Transcript) -> Rc<Projection>;
     fn chips(&self, body: &str) -> Option<String>;
     fn on_landing_complete(&self, tx: &mut Tx, token: u64);
+    fn add_drawing(&mut self, original: &Dragged, png: Vec<u8>, tx: &mut Tx) -> bool;
 }
 
 const _: Option<&dyn ViewerOps> = None;
@@ -86,6 +87,9 @@ impl<S: TimelineHost> ViewerOps for S {
     fn chips(&self, body: &str) -> Option<String> {
         crate::session_chips::chips(self, body)
     }
+    fn add_drawing(&mut self, original: &Dragged, png: Vec<u8>, tx: &mut Tx) -> bool {
+        <S as TimelineHost>::add_drawing(self, original, png, tx)
+    }
     fn on_landing_complete(&self, tx: &mut Tx, token: u64) {
         tx.on_anim_complete(token, |s: &mut S, _, _| {
             <S as TimelineHost>::media_store_mut(s)
@@ -103,6 +107,7 @@ pub(super) fn flight(knobs: &Knobs) -> Spring {
 #[inline(never)]
 fn show(store: &mut MediaStore, v: Viewing) {
     store.zoom.reset();
+    store.markup = Default::default();
     store.viewing = Some(v);
 }
 
@@ -196,7 +201,8 @@ pub(super) fn poll(s: &mut dyn ViewerOps, now: f64, tx: &mut Tx) -> bool {
     if size_changed && !s.reduced_motion() {
         tx.animated();
     }
-    clips | promoted | (s.media_store().zoom.gliding() && s.media_store_mut().zoom.poll(now, tx))
+    let drawn = super::markup::poll(s, tx);
+    clips | promoted | drawn | (s.media_store().zoom.gliding() && s.media_store_mut().zoom.poll(now, tx))
 }
 
 /// Only a fully visible thumbnail can fly home above the header and composer.

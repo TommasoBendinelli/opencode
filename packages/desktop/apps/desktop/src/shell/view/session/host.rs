@@ -466,6 +466,16 @@ impl session_view::TimelineHost for App {
     ) -> session_view::media::ReplyMediaLoad {
         crate::files::reply::load_media(self, kind, key, token, path, folder, lookup)
     }
+    fn takes_drawing(&self) -> bool {
+        // `accepts_attachments` without its dialog check: the viewer asking is one.
+        self.has_composer()
+            && !self.settings_open()
+            && !crate::location_missing::replaces_composer(self)
+            && !session_view::composer::ComposerHost::composer_shell_mode(self)
+    }
+    fn add_drawing(&mut self, original: &session_view::images::Dragged, png: Vec<u8>, tx: &mut Tx) -> bool {
+        crate::attachments::add_drawing(self, original, png, tx)
+    }
     fn context_menu(&mut self, at: session_view::images::menu::MenuAt, press: rune::PointerPress, tx: &mut Tx) {
         popup::context::open(self, at, press, tx);
     }

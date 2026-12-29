@@ -302,6 +302,11 @@ pub trait TimelineHost: Sized + 'static {
     fn context_menu(&mut self, at: images::menu::MenuAt, press: rune::PointerPress, tx: &mut Tx) {
         images::menu::open_default(self, at, press, tx);
     }
+    /// Whether a drawing on an image has a message to go into: the viewer offers Draw on image.
+    fn takes_drawing(&self) -> bool { false }
+    /// Takes `png`, `original` with the user's marks on it: in place of `original` while that waits
+    /// unsent in the composer, else beside what the message already holds. False when it can't.
+    fn add_drawing(&mut self, _original: &images::Dragged, _png: Vec<u8>, _tx: &mut Tx) -> bool { false }
     /// Opens the file at `path` in its default app (an image's Open in Preview).
     fn open_file(&mut self, path: std::path::PathBuf) {
         images::menu::open_with_system(&path);
