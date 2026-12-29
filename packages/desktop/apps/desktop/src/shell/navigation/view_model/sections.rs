@@ -67,8 +67,8 @@ pub(super) fn finish(
                     hidden_mark = Some(HiddenMark::Attention);
                 } else if matches!(st, Status::Unread | Status::Failed) && hidden_mark != Some(HiddenMark::Attention) {
                     hidden_mark = Some(HiddenMark::Unread);
-                } else if st == Status::Working && hidden_mark.is_none() {
-                    hidden_mark = Some(HiddenMark::Working);
+                } else if st == Status::Working && matches!(hidden_mark, None | Some(HiddenMark::Background)) {
+                    hidden_mark = Some(if ses.background_only { HiddenMark::Background } else { HiddenMark::Working });
                 }
             }
             (rows, hidden_mark, Rc::from(hidden_sessions), Rc::from(unread), Rc::from(read), running)

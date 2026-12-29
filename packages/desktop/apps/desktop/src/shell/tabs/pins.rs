@@ -302,6 +302,15 @@ pub(crate) fn hidden_mark_with(
             Some(crate::TabStatus::Attention) => return Some(HiddenMark::Attention),
             Some(crate::TabStatus::Failed) if !muted => failed = true,
             Some(crate::TabStatus::Unread) if !muted => unread = true,
+            // Background work alone doesn't hide a reply.
+            Some(crate::TabStatus::Busy) => {
+                use rune_kit::shell::TabItemStatus as Mark;
+                match crate::view::sidebar::sections::background_mark(s, &r.server, &r.session_id, false, Some(Mark::Busy)).0 {
+                    Some(Mark::Failed) => failed = true,
+                    Some(Mark::Unread) => unread = true,
+                    _ => {}
+                }
+            }
             _ => {}
         }
     }

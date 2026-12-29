@@ -23,20 +23,19 @@ const H: f32 = super::HEAD_H;
 const FIELD_H: f32 = 28.0;
 
 /// What a folded section's tabs are doing, most pressing first.
-fn mark(s: &App, tabs: &[usize]) -> Option<TabItemStatus> {
+fn mark(s: &App, tabs: &[usize]) -> Option<SlotMark> {
     let mut best = None;
-    for status in tabs
-        .iter()
-        .filter_map(|&i| s.tabs.get(i))
-        .filter_map(|t| crate::view::tab_strip::status(s, t))
-    {
-        match status {
-            TabItemStatus::Busy => return Some(TabItemStatus::Busy),
-            TabItemStatus::Attention => best = Some(TabItemStatus::Attention),
-            _ => best = best.or(Some(TabItemStatus::Unread)),
+    let mut background = false;
+    for t in tabs.iter().filter_map(|&i| s.tabs.get(i)) {
+        match super::manual_mark(s, t, false) {
+            (_, true) => background = true,
+            (Some(TabItemStatus::Busy), _) => return Some(SlotMark::Status(TabItemStatus::Busy)),
+            (Some(TabItemStatus::Attention), _) => best = Some(TabItemStatus::Attention),
+            (Some(_), _) => best = best.or(Some(TabItemStatus::Unread)),
+            (None, _) => {}
         }
     }
-    best
+    best.map(SlotMark::Status).or(background.then_some(SlotMark::Background))
 }
 
 struct HeaderDrag {
@@ -80,9 +79,9 @@ fn wire_header_actions(node: El, id: &str) -> El {
 }
 
 /// The slot at a header's end, on the rows' status column: `status` while folded.
-pub(crate) fn end_slot(p: &Pal, status: Option<TabItemStatus>, hover_hide: bool) -> El {
+pub(crate) fn end_slot(p: &Pal, status: Option<SlotMark>, hover_hide: bool) -> El {
     let slot = el().key("end").size(super::row::SLOT, super::row::SLOT);
-    match status.map(|m| super::row::in_slot(super::row::status_mark(p, m))) {
+    match status.map(|m| super::row::in_slot(m.el(p))) {
         Some(m) if hover_hide => slot.child(m.group_opacity(1.0, 0.0)),
         Some(m) => slot.child(m),
         None => slot,
@@ -109,21 +108,21 @@ fn remove_button(p: &Pal, id: &str) -> El {
 
 /// End slot for a removable section: swaps `status` for the remove ✕ on hover, or lays them
 /// side-by-side when `hover_none()` keeps ✕ permanently visible.
-fn removable_end_slot(p: &Pal, id: &str, status: Option<TabItemStatus>) -> El {
+fn removable_end_slot(p: &Pal, id: &str, status: Option<SlotMark>) -> El {
     action_end_slot(p, status, remove_button(p, id))
 }
 
 /// End slot for a project's group in either sort: `status`, swapped for the + on hover.
-pub(crate) fn project_end_slot(p: &Pal, status: Option<TabItemStatus>, server: ServerKey, project: model::Project) -> El {
+pub(crate) fn project_end_slot(p: &Pal, status: Option<SlotMark>, server: ServerKey, project: model::Project) -> El {
     action_end_slot(p, status, project_head::new_button(p, super::row::SLOT, server, project))
 }
 
 /// End slot that swaps `status` for `action` on hover, or lays them side-by-side when
 /// `hover_none()` keeps `action` permanently visible.
-fn action_end_slot(p: &Pal, status: Option<TabItemStatus>, action: El) -> El {
+fn action_end_slot(p: &Pal, status: Option<SlotMark>, action: El) -> El {
     let hover_none = session_view::style::hover_none();
     match (hover_none, status) {
-        (true, Some(m)) => super::row::side_by_side_slot("end", super::row::status_mark(p, m), action),
+        (true, Some(m)) => super::row::side_by_side_slot("end", m.el(p), action),
         (_, status) => {
             let action = if hover_none { action } else { action.group_opacity(0.0, 1.0) };
             end_slot(p, status, true).child(action.absolute(0.0, 0.0))
@@ -148,7 +147,7 @@ pub(super) fn preview_header(s: &App, p: &Pal, section: &Section, tabs: &[usize]
     let glyph = if group { group_place(s, tabs, project).map(|_| &ic::PLUS) } else { Some(&ic::XMARK_SMALL) };
     let glyph = glyph.map(|g| row().key("action").size(super::row::SLOT, super::row::SLOT).center().child(icon(g, 14.0).color(p.icon_muted)));
     let slot = match (glyph, status) {
-        (Some(glyph), Some(m)) if session_view::style::hover_none() => super::row::side_by_side_slot("end", super::row::status_mark(p, m), glyph),
+        (Some(glyph), Some(m)) if session_view::style::hover_none() => super::row::side_by_side_slot("end", m.el(p), glyph),
         (Some(glyph), _) => end_slot(p, None, false).child(glyph.absolute(0.0, 0.0)),
         (None, status) => end_slot(p, status, false),
     };
@@ -283,7 +282,7 @@ pub(super) fn header(s: &App, p: &Pal, section: &Section, tabs: &[usize], hidden
 /// among them. A press folds it, a double press or Rename section names it in place, the end slot
 /// removes it (its sessions go back to the list) and a right-click opens its menu.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn recent(s: &App, p: &Pal, key: &str, id: &str, name: &str, collapsed: bool, count: usize, status: Option<TabItemStatus>) -> El {
+pub(crate) fn recent(s: &App, p: &Pal, key: &str, id: &str, name: &str, collapsed: bool, count: usize, status: Option<SlotMark>) -> El {
     let editing = sec::state(s).naming.editing().filter(|(cur, _)| *cur == id).map(|(_, field)| field);
     if let Some(field) = editing {
         let head = section_head::motion(row().key(key).role("button").label(if collapsed { format!("{name} ({count})") } else { name.to_owned() }).expanded(!collapsed)

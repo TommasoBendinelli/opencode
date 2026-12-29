@@ -274,6 +274,8 @@ struct SessionDisplay<'a> {
     title: String,
     project: Option<&'a model::Project>,
     status: Option<TabItemStatus>,
+    /// Only background work keeps it busy.
+    background: bool,
     muted: bool,
     active: bool,
     shortcut: Option<usize>,
@@ -301,8 +303,9 @@ fn resolve_session<'a>(s: &'a App, r: &PinRef, nav_order: &[&str], tabs: &pins::
     });
     let muted = preferences::muted(&r.server, &r.session_id);
     let active = pins::is_current(s, r);
+    let (status, background) = super::super::sections::background_mark(s, &r.server, &r.session_id, active, status);
     let shortcut = nav_order.iter().take(SHORTCUT_LIMIT).position(|u| pins::uid_eq(r, u)).map(|i| i + 1);
-    SessionDisplay { title, project, status, muted, active, shortcut }
+    SessionDisplay { title, project, status, background, muted, active, shortcut }
 }
 
 fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[&str], ctx: VerticalPinCtx<'_>) -> El {
@@ -326,6 +329,7 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[&str], ctx: Verti
         let show_draft = has_draft && not_editing;
         let avatar = crate::icons::tab_badge(s, p, d.project, &d.title, d.shortcut, ctx.show_hints);
         let mark = match d.status {
+            Some(TabItemStatus::Busy) if d.background => Some(super::super::sections::background_clock(p)),
             Some(TabItemStatus::Busy) => Some(session_view::style::tab_busy_glyph(&crate::palette::kit(p), 14.0)),
             _ if d.muted => Some(super::super::pins::muted_mark(p)),
             Some(TabItemStatus::Attention) => Some(status_dot(p, Dot::Attention, DOT)),
@@ -405,7 +409,7 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[&str], ctx: Verti
             panel_controls,
             multi_selected,
             marked,
-            d.status,
+            (d.status, d.background),
             d.muted,
             has_draft,
             d.shortcut,
@@ -425,7 +429,9 @@ fn horizontal_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[&str], show_hin
     let has_draft = super::super::pins::session_has_draft(s, &r.server, &r.session_id, d.active);
     let target = Target::on(&r.server, &r.session_id, Spot::Row);
     let marked = s.kernel.slots.get(&crate::session_menu::MENUS).on.as_ref() == Some(&target);
-    let avatar = if d.status == Some(TabItemStatus::Busy) && !show_hints {
+    let avatar = if d.background && !show_hints {
+        super::super::sections::background_clock(p)
+    } else if d.status == Some(TabItemStatus::Busy) && !show_hints {
         session_view::style::tab_busy_glyph(&crate::palette::kit(p), 14.0)
     } else {
         crate::icons::tab_badge(s, p, d.project, &d.title, d.shortcut, show_hints)

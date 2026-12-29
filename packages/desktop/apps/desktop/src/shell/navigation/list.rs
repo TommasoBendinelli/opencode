@@ -736,14 +736,20 @@ fn row_matches_deferred(r: &Row, key: &str) -> bool {
     }
 }
 
+fn slot_mark(mark: HiddenMark) -> crate::view::sidebar::sections::SlotMark {
+    use crate::view::sidebar::sections::SlotMark;
+    use rune_kit::shell::TabItemStatus;
+    match mark {
+        HiddenMark::Attention => SlotMark::Status(TabItemStatus::Attention),
+        HiddenMark::Unread => SlotMark::Status(TabItemStatus::Unread),
+        HiddenMark::Working => SlotMark::Status(TabItemStatus::Busy),
+        HiddenMark::Background => SlotMark::Background,
+    }
+}
+
 /// A person's own section's header: side tabs' header, folded by this list.
 fn user_header(s: &App, p: &Pal, sec: &Section, id: &str, name: &str) -> El {
-    use rune_kit::shell::TabItemStatus;
-    let status = sec.hidden_mark.map(|m| match m {
-        HiddenMark::Attention => TabItemStatus::Attention,
-        HiddenMark::Unread => TabItemStatus::Unread,
-        HiddenMark::Working => TabItemStatus::Busy,
-    });
+    let status = sec.hidden_mark.map(slot_mark);
     let count = sec.hidden_sessions.len() + sec.rows.len();
     opencode_ui::virtual_key::with_prefixed_key("nav-sec-hdr-", &sec.id, |key| {
         crate::view::sidebar::sections::recent_header(s, p, key, id, name, sec.collapsed, count, status)

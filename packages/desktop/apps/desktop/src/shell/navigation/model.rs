@@ -326,6 +326,8 @@ pub enum HiddenMark {
     Attention,
     Unread,
     Working,
+    /// Only background work remains.
+    Background,
 }
 
 /// Folding a branch remembers whether it was showing the preview or the full list.

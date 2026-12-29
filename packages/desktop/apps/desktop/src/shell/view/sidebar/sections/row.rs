@@ -188,6 +188,27 @@ fn row_status(m: &TabMeta<'_>) -> Option<TabItemStatus> {
         .filter(|st| !m.active || matches!(st, TabItemStatus::Busy | TabItemStatus::Attention))
 }
 
+/// What a folded header's end slot shows: a status, or that only background work remains.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum SlotMark {
+    Status(TabItemStatus),
+    Background,
+}
+
+impl SlotMark {
+    pub(crate) fn el(self, p: &Pal) -> El {
+        match self {
+            Self::Status(status) => status_mark(p, status),
+            Self::Background => background_clock(p),
+        }
+    }
+}
+
+/// Only background work remains: a still clock where a running agent's row spins.
+pub(crate) fn background_clock(p: &Pal) -> El {
+    icon(&opencode_pickers::presets::CLOCK, 14.0).color(p.icon_muted)
+}
+
 /// What a status draws in a row's slot: the busy glyph, or a status dot.
 pub(crate) fn status_mark(p: &Pal, status: TabItemStatus) -> El {
     use session_view::style::{DOT, Dot, status_dot};
@@ -394,7 +415,7 @@ fn build_pill(
         (false, _) => crate::icons::tab_badge(s, p, m.face.project, project_label(m.face.project, m.face.dir), m.shortcut, show_hints),
     };
     let status = row_status(m).map(|st| match m.background_only {
-        true => icon(&opencode_pickers::presets::CLOCK, 14.0).color(p.icon_muted),
+        true => background_clock(p),
         false => status_mark(p, st),
     });
     let has_status = status.is_some();

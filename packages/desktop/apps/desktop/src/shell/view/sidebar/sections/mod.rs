@@ -14,17 +14,26 @@ mod row;
 /// Manual rows use tab marks, which count detached jobs as busy. Keep unread replies
 /// visible until viewed, then show the clock while only background work remains.
 fn manual_mark(s: &crate::App, t: &crate::tabs::Tab, active: bool) -> (Option<rune_kit::shell::TabItemStatus>, bool) {
+    background_mark(s, &t.server, &t.id, active, crate::view::tab_strip::status(s, t))
+}
+
+/// `mark` for session `id`, and whether only background work keeps it busy (`manual_mark`).
+/// Shared with the pinned area.
+pub(crate) fn background_mark(
+    s: &crate::App,
+    server: &opencode_kit::servers::ServerKey,
+    id: &str,
+    active: bool,
+    mark: Option<rune_kit::shell::TabItemStatus>,
+) -> (Option<rune_kit::shell::TabItemStatus>, bool) {
     use rune_kit::shell::TabItemStatus as Mark;
-    let mark = crate::view::tab_strip::status(s, t);
-    if mark != Some(Mark::Busy) || t.server != *s.checkout.active_untracked()
-        || s.family_busy(&t.id) || s.run_expected(&t.id) || s.working_job(&t.id).is_none()
+    if mark != Some(Mark::Busy) || *server != *s.checkout.active_untracked()
+        || s.family_busy(id) || s.run_expected(id) || s.working_job(id).is_none()
     {
         return (mark, false);
     }
-    if !active && !crate::session_menu::preferences::muted(&t.server, &t.id)
-        && s.session_unread(&t.server, &t.id)
-    {
-        let failed = s.session_untracked(&t.id).is_some_and(|info| info.outcome_str() == Some("failed"));
+    if !active && !crate::session_menu::preferences::muted(server, id) && s.session_unread(server, id) {
+        let failed = s.session_untracked(id).is_some_and(|info| info.outcome_str() == Some("failed"));
         return (Some(if failed { Mark::Failed } else { Mark::Unread }), false);
     }
     (mark, true)
@@ -33,7 +42,7 @@ fn manual_mark(s: &crate::App, t: &crate::tabs::Tab, active: bool) -> (Option<ru
 mod story;
 
 pub(crate) use header::{end_slot as head_end_slot, project_end_slot, recent as recent_header};
-pub(crate) use row::session_facts;
+pub(crate) use row::{SlotMark, background_clock, session_facts};
 pub(super) use row::touch_action_buckets;
 pub(crate) use menu::{run_session_menu, run_tab_menu, session_add_to, tab_menu_lines};
 
