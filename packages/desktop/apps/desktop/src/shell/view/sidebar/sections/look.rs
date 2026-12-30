@@ -140,4 +140,8 @@ fn sections_scene(s: &mut App, picks: bool) {
 rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     ("sidebar-sections-ends", |s| sections_scene(s, false)),
     ("sidebar-sections-picked", |s| sections_scene(s, true)),
+    ("sidebar-sections-recent", |s| {
+        sections_scene(s, false);
+        s.settings.new_navigation.sidebar_sort = crate::settings::new_navigation::SidebarSort::Recent;
+    }),
 ]);

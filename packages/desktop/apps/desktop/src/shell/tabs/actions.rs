@@ -472,6 +472,7 @@ impl App {
                 _ => None,
             };
             self.prune_empty_drafts(current_empty.as_deref());
+            if let Some(id) = current_empty.as_deref() { tabs::sections::sessions::remove(self, id); }
             if let Some(id) = current_empty.as_deref()
                 && let Some(tab) = self.tabs.iter_mut().find(|t| t.is_draft() && t.id == id)
                 && tab.directory != dir
@@ -550,6 +551,8 @@ impl App {
         let Route::Draft(draft) = (*self.route).clone() else { return None };
         let idx = self.tabs.iter().position(|t| t.id == draft)?;
         self.tabs[idx] = Tab::session(id, "", directory);
+        let uid = self.tabs[idx].uid();
+        tabs::sections::sessions::replace(self, &draft, &uid);
         crate::view::sidebar::rows::start_at_top(self, tx);
         self.promote_draft_blobs(&draft, id);
         self.forget_draft_history(&draft);
@@ -562,6 +565,7 @@ impl App {
     /// (the promotion's rollback), or comes back at the end while its page is still showing.
     pub(crate) fn demote_session(&mut self, server: &opencode_kit::servers::ServerKey, id: &str, draft: &str, directory: &str) {
         let back = Tab::draft(draft, directory).on(server.clone());
+        tabs::sections::sessions::replace(self, &tabs::session_uid(server, id), draft);
         match self.tabs.iter_mut().find(|t| !t.is_draft() && t.server == *server && t.id == id) {
             Some(tab) => *tab = back,
             None if matches!(&*self.route, Route::Session { server: s, id: r } if s == server && r == id) => self.tabs.push(back),

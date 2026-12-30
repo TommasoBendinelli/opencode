@@ -347,7 +347,7 @@ pub(super) fn patch_cached_drafts(
     next_input.drafts = SharedSlice::from(next_drafts);
     let next_input = Rc::new(next_input);
     let next_list = Rc::new(
-        super::view_model::try_patch_drafts(prev_list, &next_input.drafts).unwrap_or_else(|| {
+        super::view_model::try_patch_drafts(prev_list, &next_input).unwrap_or_else(|| {
             super::view_model::project(&next_input, settings, Some(prev_list), super::pin_drag::dropped(s))
         }),
     );

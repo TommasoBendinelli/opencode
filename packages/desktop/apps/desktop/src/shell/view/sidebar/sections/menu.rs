@@ -1,6 +1,6 @@
 //! The sections' right-click menus. On a tab among two or more selected: what to do with all of
 //! them. On any other tab: the tab's own menu, its Add to section ▸ among the rest (the selection
-//! goes). On a header: rename, fold, remove the section (its tabs stay open), close its tabs. The
+//! goes). On a header: start a session in it, rename, fold, remove the section (its tabs stay open), close its tabs. The
 //! Recent sidebar's session rows and section headers have theirs too.
 
 use super::*;
@@ -191,6 +191,8 @@ pub(super) fn recent_header(s: &mut App, id: &str, collapsed: bool, at: PopupAnc
     let Some(section) = sec::state(s).doc.get(id).cloned() else { return };
     let menu = Menu::new(section.name.clone())
         .min_width(192.0)
+        .item(Item::new("new", t!("command.session.new")))
+        .separator()
         .item(Item::new("rename", t!("rune.sections.rename")))
         .item(Item::new("toggle", if collapsed { t!("rune.sections.expand") } else { t!("rune.sections.collapse") }))
         .item(Item::new("remove", t!("rune.sections.remove")));
@@ -199,6 +201,7 @@ pub(super) fn recent_header(s: &mut App, id: &str, collapsed: bool, at: PopupAnc
     popup::open(s, menu, at, tx, move |s: &mut App, picked, tx| {
         tx.instant();
         match picked {
+            Some("new") => sec::sessions::start(s, &id, tx),
             Some("rename") => sec::start_rename(s, &id, tx),
             Some("toggle") => sec::sessions::fold(s, &id),
             Some("remove") => sec::remove_section(s, &id, tx),
@@ -213,6 +216,8 @@ pub(super) fn header(s: &mut App, id: &str, at: PopupAnchor, tx: &mut Tx) {
     let open: Vec<String> = section.members.iter().filter(|u| s.tab(u).is_some()).cloned().collect();
     let menu = Menu::new(section.name.clone())
         .min_width(192.0)
+        .item(Item::new("new", t!("command.session.new")))
+        .separator()
         .item(Item::new("rename", t!("rune.sections.rename")))
         .item(Item::new("toggle", if section.collapsed { t!("rune.sections.expand") } else { t!("rune.sections.collapse") }))
         .item(Item::new("remove", t!("rune.sections.remove")))
@@ -223,6 +228,7 @@ pub(super) fn header(s: &mut App, id: &str, at: PopupAnchor, tx: &mut Tx) {
     popup::open(s, menu, at, tx, move |s: &mut App, picked, tx| {
         tx.instant();
         match picked {
+            Some("new") => sec::sessions::start(s, &id, tx),
             Some("rename") => sec::start_rename(s, &id, tx),
             Some("toggle") => sec::toggle(s, &id, tx),
             Some("remove") => sec::remove_section(s, &id, tx),

@@ -52,11 +52,13 @@ struct Spec {
     kind: SectionKind,
     heading: Option<SectionHeading>,
     entries: SpecEntries,
+    /// New sessions started in a person's own section, listed above its sessions.
+    drafts: Vec<DraftRow>,
 }
 
 impl Spec {
     fn sessions(id: impl Into<String>, kind: SectionKind, heading: Option<SectionHeading>, entries: Vec<SessionEntry>) -> Self {
-        Self { id: id.into(), kind, heading, entries: SpecEntries::Sessions(entries) }
+        Self { id: id.into(), kind, heading, entries: SpecEntries::Sessions(entries), drafts: Vec::new() }
     }
 }
 
@@ -293,7 +295,8 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
     let pinned_entries = flatten.flatten_roots(pinned_roots);
     let hidden_entries = build_entries(hidden_list, &cmp_recent);
 
-    let draft_rows = build_draft_rows(&input.drafts);
+    let (own_drafts, draft_rows): (Vec<_>, Vec<_>) =
+        build_draft_rows(&input.drafts).into_iter().partition(|d| in_user_section(input, &d.uid));
 
     let mut body_sessions: Vec<usize> = Vec::with_capacity(placed.len());
     let mut shelf_list: Vec<usize> = Vec::new();
@@ -307,7 +310,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
     let shelf_entries = build_entries(shelf_list, &cmp_started);
 
     let mut specs = vec![
-        Spec { id: "drafts".into(), kind: SectionKind::Drafts, heading: None, entries: SpecEntries::Drafts(draft_rows) },
+        Spec { id: "drafts".into(), kind: SectionKind::Drafts, heading: None, entries: SpecEntries::Drafts(draft_rows), drafts: Vec::new() },
         Spec::sessions("pinned", SectionKind::Pinned, None, pinned_entries),
     ];
 
@@ -326,7 +329,9 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
         });
         for (u, list) in input.user_sections.iter().zip(lists) {
             let heading = SectionHeading::User { id: u.id.clone(), name: u.name.clone() };
-            specs.push(Spec::sessions(crate::tabs::sections::sessions::list_id(&u.id), SectionKind::User, Some(heading), build_entries(list, &cmp_recent)));
+            let mut spec = Spec::sessions(crate::tabs::sections::sessions::list_id(&u.id), SectionKind::User, Some(heading), build_entries(list, &cmp_recent));
+            spec.drafts = own_drafts.iter().filter(|d| u.members.contains(&d.uid)).cloned().collect();
+            specs.push(spec);
         }
     }
 
@@ -491,7 +496,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
     let mut sections: Vec<Rc<Section>> = specs
         .into_iter()
         .filter_map(|item| {
-            let empty = item.entries.is_empty();
+            let empty = item.entries.is_empty() && item.drafts.is_empty();
             if empty && !matches!(item.heading, Some(SectionHeading::Project { shelf: Some(_), .. })) {
                 return None;
             }
@@ -650,6 +655,11 @@ pub(super) fn try_patch_selection(
     })
 }
 
+/// Whether draft `uid` was started in one of the person's own sections, which lists it itself.
+fn in_user_section(input: &ViewInput, uid: &str) -> bool {
+    input.user_sections.iter().any(|u| u.members.iter().any(|m| m == uid))
+}
+
 fn build_draft_rows(drafts: &[NavDraft]) -> Vec<DraftRow> {
     let mut drafts_sorted: Vec<&NavDraft> = drafts.iter().collect();
     drafts_sorted.sort_unstable_by_key(|&d| (std::cmp::Reverse(d.updated), std::ptr::from_ref(d).addr()));
@@ -667,9 +677,11 @@ fn build_draft_rows(drafts: &[NavDraft]) -> Vec<DraftRow> {
 /// (`SectionKind::Drafts`) while sharing `sections[1..]`, and reuses `order`, `lines_inline`, and
 /// `lines_shelf` in O(1) whenever draft row UIDs and virtual keys stay identical (e.g. typing on
 /// line 1 of an active draft). Returns `None` when the `Drafts` section appears, disappears, or
-/// breaks layout invariants so callers fall back cleanly to full [`project`].
-pub(super) fn try_patch_drafts(prev_list: &ListView, next_drafts: &[NavDraft]) -> Option<ListView> {
-    if prev_list.empty || next_drafts.is_empty() {
+/// breaks layout invariants, or a draft belongs to a person's own section, so callers fall back
+/// cleanly to full [`project`].
+pub(super) fn try_patch_drafts(prev_list: &ListView, next: &ViewInput) -> Option<ListView> {
+    let next_drafts = &next.drafts;
+    if prev_list.empty || next_drafts.is_empty() || next_drafts.iter().any(|d| in_user_section(next, &d.uid)) {
         return None;
     }
     let prev_sec = prev_list.sections.first()?;

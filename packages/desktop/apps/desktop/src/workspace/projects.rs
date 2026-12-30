@@ -310,6 +310,7 @@ impl ProjectsHost for App {
             && let Some(index) = self.tabs.iter().position(|t| t.id == *id)
         {
             let draft_id = id.clone();
+            if self.uses_drafts_section() { crate::tabs::sections::sessions::remove(self, &draft_id); }
             let switching = self.tabs[index].server != *server;
             if switching {
                 self.tabs[index].set_server(server.clone());

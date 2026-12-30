@@ -46,7 +46,8 @@ pub(super) fn finish(
             // A collapsed section keeps only the selected row, except the Running tray, which folds
             // away entirely.
             let keep_selected = item.kind != super::SectionKind::Working;
-            let mut rows = Vec::with_capacity(if collapsed { 1 } else { entries.len() });
+            let mut rows = Vec::with_capacity(if collapsed { 1 } else { item.drafts.len() + entries.len() });
+            rows.extend(item.drafts.into_iter().filter(|d| !collapsed || selected_key == Some(d.draft.key.as_ref())).map(Row::Draft));
             let mut hidden_mark = None;
             let mut hidden_sessions: Vec<(ServerKey, SharedStr)> = Vec::new();
             for mut e in entries {
